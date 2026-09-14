@@ -1,0 +1,125 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Lab_1
+{
+    class Program
+    {
+        static Dictionary<string, Color> ColorMap = new(StringComparer.OrdinalIgnoreCase)
+        {
+            { "красн", Color.Red }, { "ал", Color.Crimson }, { "багр", Color.DarkRed },
+            { "зелен", Color.Green }, { "изумруд", Color.MediumSeaGreen }, { "малахит", Color.MediumSeaGreen }, 
+
+            { "сини", Color.Blue }, { "сине", Color.Blue }, { "синь", Color.Blue }, 
+            
+            { "серы", Color.Gray }, { "серо", Color.Gray }, { "серебр", Color.Gray }, { "серен", Color.Gray },
+
+            { "голуб", Color.LightBlue }, { "лазур", Color.LightSkyBlue }, { "ультрамарин", Color.Blue },
+            { "желт", Color.Yellow }, { "золот", Color.Gold }, { "лимон", Color.LemonChiffon },
+            { "бел", Color.White }, { "черн", Color.Black },
+            { "фиолетов", Color.Purple }, { "лилов", Color.Purple }, { "оранжев", Color.Orange },
+            { "коричнев", Color.Brown }, { "розов", Color.Pink }, { "бирюз", Color.Turquoise }
+        };
+        static void Main(string[] args)
+        {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            Console.Write("Введите путь к файлу книги (или перетащите его сюда мышкой): ");
+            string inputPath = Console.ReadLine()?.Trim(' ', '"');
+
+            if (string.IsNullOrEmpty(inputPath) || !File.Exists(inputPath))
+            {
+                return;
+            }
+            try
+            {
+                string text = GetText(inputPath);
+                var (detectedColors, _) = GetColors(text);
+
+                Console.WriteLine($"Найдено цветовых упоминаний: {detectedColors.Count}");
+
+                if (detectedColors.Count == 0) return;
+
+                string directoryPath = Path.GetDirectoryName(inputPath) ?? "";
+                string pureName = Path.GetFileNameWithoutExtension(inputPath);
+                string outputPath = Path.Combine(directoryPath, $"{pureName}_palette.png");
+
+                CreateBookPortrait(detectedColors, outputPath, columns: 0, squareSize: 20);
+
+                Console.WriteLine("Итоговая палитра сохранена в папку с книгой как:");
+                Console.WriteLine(Path.GetFileName(outputPath));
+                Console.WriteLine($"Полный путь к картинке: {outputPath}");
+            }
+            catch (Exception)
+            {
+            }
+        }
+        static string GetText(string filePath)
+        {
+            using StreamReader reader = new StreamReader(filePath, Encoding.UTF8);
+            return reader.ReadToEnd();
+        }
+        static (List<Color> Colors, List<string> Words) GetColors(string text)
+        {
+            var colors = new List<Color>();
+            var coloredWords = new List<string>();
+
+            var words = Regex.Matches(text, @"\b[\p{IsCyrillic}a-zA-Z]+\b");
+
+            foreach (Match wordMatch in words)
+            {
+                string word = wordMatch.Value.ToLower();
+
+                var baseColor = ColorMap.FirstOrDefault(kvp => word.StartsWith(kvp.Key));
+
+                if (!baseColor.Equals(default(KeyValuePair<string, Color>)))
+                {
+                    if (word.Length < 3) continue;
+
+                    colors.Add(baseColor.Value);
+                    coloredWords.Add(word);
+                }
+            }
+
+            return (colors, coloredWords);
+        }
+        static void CreateBookPortrait(List<Color> colors, string outputPath, int columns = 0, int squareSize = 20)
+        {
+            if (columns == 0)
+            {
+                columns = (int)Math.Ceiling(Math.Sqrt(colors.Count));
+            }
+
+            int rows = (int)Math.Ceiling((double)colors.Count / columns);
+
+            int imageWidth = columns * squareSize;
+            int imageHeight = rows * squareSize;
+
+            using (var bitmap = new Bitmap(imageWidth, imageHeight))
+            using (var graphics = Graphics.FromImage(bitmap))
+            {
+                graphics.Clear(Color.White);
+
+                for (int i = 0; i < colors.Count; i++)
+                {
+                    int row = i / columns;  
+                    int col = i % columns;
+
+                    int x = col * squareSize;
+                    int y = row * squareSize;
+
+                    using (var brush = new SolidBrush(colors[i]))
+                    {
+                        graphics.FillRectangle(brush, x, y, squareSize, squareSize);
+                    }
+                }
+                bitmap.Save(outputPath, ImageFormat.Png);
+            }
+        }
+    }
+}
